@@ -10,6 +10,7 @@ let lastExplore = [];
 let hasSearched = false;
 let busy = false;
 let batchUpdating = false;
+let batchCancelled = false;
 let exploreMode = "search";
 let lang = "en";
 let wingetOk = null;
@@ -233,6 +234,7 @@ listen("winget-done", (e) => {
   const code = e.payload;
   logLine("");
   if (cancelling) {
+    if (batchUpdating) batchCancelled = true;
     logLine(t("log.cancelled"));
     toast(t("toast.cancelled"), "info");
     cancelling = false;
@@ -362,10 +364,11 @@ $("#upgradeSelectedBtn").addEventListener("click", async () => {
   logLine(""); logLine(t("log.updatingSel", { n: ids.length }));
   if (!elevated) logLine(t("log.adminHint"));
   batchUpdating = true;
+  batchCancelled = false;
   let failures = 0;
   try {
     for (const id of ids) {
-      if (cancelling) break;
+      if (cancelling || batchCancelled) break;
       logLine(`— ${id} —`);
       try {
         const code = await invoke("upgrade_package", { id });
