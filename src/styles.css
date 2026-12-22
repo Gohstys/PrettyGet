@@ -94,6 +94,10 @@ html, body {
 .admin-btn:hover { border-color: var(--accent); background: var(--accent-soft); }
 
 .content { flex: 1; overflow-y: auto; padding: 8px 32px 32px; }
+/* Logs: keep the header/actions fixed and let only the winget output scroll. */
+.content:has(#tab-logs.active) { overflow: hidden; display: flex; flex-direction: column; }
+#tab-logs.active { display: flex; flex: 1; flex-direction: column; min-height: 0; overflow: hidden; }
+#tab-logs .logbox { flex: 1; min-height: 0; height: auto; overflow-y: auto; overscroll-behavior: contain; }
 .tab { display: none; animation: fade 0.2s ease; }
 .tab.active { display: block; }
 @keyframes fade { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
@@ -223,6 +227,9 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); c
 .progress-wrap { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
 .progress-track { flex: 1; height: 8px; border-radius: 999px; background: var(--panel-2); border: 1px solid var(--border); overflow: hidden; }
 .progress-bar { height: 100%; width: 0%; background: linear-gradient(135deg, var(--accent), var(--accent-2)); transition: width 0.2s ease; }
+.progress-wrap.indeterminate .progress-track { position: relative; }
+.progress-wrap.indeterminate .progress-bar { animation: progress-sweep 1.35s ease-in-out infinite; }
+@keyframes progress-sweep { 0% { transform: translateX(-120%); } 100% { transform: translateX(320%); } }
 .progress-label { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; min-width: 34px; text-align: right; }
 .logbox { background: #08090d; border: 1px solid var(--border); border-radius: var(--radius); padding: 18px; height: calc(100vh - 210px); overflow-y: auto; font-family: var(--mono); font-size: 12.5px; line-height: 1.75; color: #b9c0d4; white-space: pre-wrap; word-break: break-word; user-select: text; }
 
