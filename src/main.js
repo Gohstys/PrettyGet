@@ -9,6 +9,7 @@ let upgrades = [];
 let lastExplore = [];
 let hasSearched = false;
 let busy = false;
+let batchUpdating = false;
 let exploreMode = "search";
 let lang = "en";
 let wingetOk = null;
@@ -42,6 +43,7 @@ const I18N = {
     "sch.test": "▶ Test", "sch.delete": "🗑 Delete", "sch.next": "Next run", "sch.status": "Status", "sch.needName": "Give the task a name",
     "logs.title": "Logs", "logs.sub": "Live output from winget operations.", "logs.clear": "Clear", "logs.abort": "Abort",
     "log.cancelled": "— Cancelled by user —", "toast.cancelled": "Operation cancelled",
+    "progress.working": "Working…",
     "toast.updateDone": "Success: packages updated", "toast.finishedCode": "Finished with code {code}",
     "toast.selectionDone": "Selection processed", "toast.busy": "An operation is already running",
     "toast.noWinget": "winget not detected. Install it from the Microsoft Store (App Installer).",
@@ -94,6 +96,7 @@ const I18N = {
     "sch.test": "▶ Probar", "sch.delete": "🗑 Eliminar", "sch.next": "Próxima ejecución", "sch.status": "Estado", "sch.needName": "Pon un nombre a la tarea",
     "logs.title": "Registro", "logs.sub": "Salida en vivo de las operaciones de winget.", "logs.clear": "Limpiar", "logs.abort": "Abortar",
     "log.cancelled": "— Cancelado por el usuario —", "toast.cancelled": "Operación cancelada",
+    "progress.working": "En curso…",
     "toast.updateDone": "Listo: paquetes actualizados", "toast.finishedCode": "Finalizó con código {code}",
     "toast.selectionDone": "Selección procesada", "toast.busy": "Ya hay una operación en curso",
     "toast.noWinget": "No se detectó winget. Instálalo desde la Microsoft Store (App Installer).",
@@ -182,19 +185,32 @@ function logLine(text) { logLines.push(text); logTransient = null; renderLog(); 
 $("#clearLogBtn").addEventListener("click", () => { logLines = []; logTransient = null; renderLog(); });
 
 function setProgress(percent) {
-  $("#progressBar").style.width = percent + "%";
-  $("#progressLabel").textContent = percent + "%";
+  const wrap = $("#progressWrap");
+  const bar = $("#progressBar");
+  const label = $("#progressLabel");
+  if (typeof percent === "number" && Number.isFinite(percent)) {
+    const value = Math.max(0, Math.min(100, percent));
+    wrap.classList.remove("indeterminate");
+    bar.style.width = value + "%";
+    label.textContent = value + "%";
+  } else {
+    wrap.classList.add("indeterminate");
+    bar.style.width = "35%";
+    label.textContent = t("progress.working");
+  }
 }
 function beginBusy() {
   busy = true;
   $("#abortBtn").hidden = false;
   $("#progressWrap").hidden = false;
-  setProgress(0);
+  setProgress(null);
 }
 function endBusy() {
   busy = false;
   $("#abortBtn").hidden = true;
   $("#progressWrap").hidden = true;
+  $("#progressWrap").classList.remove("indeterminate");
+  $("#progressBar").style.width = "0%";
 }
 $("#abortBtn").addEventListener("click", async () => {
   if (!busy || cancelling) return;
@@ -225,8 +241,10 @@ listen("winget-done", (e) => {
     if (code === 0) toast(t("toast.updateDone"), "ok");
     else toast(t("toast.finishedCode", { code }), "err");
   }
-  endBusy();
-  refresh();
+  if (!batchUpdating) {
+    endBusy();
+    refresh();
+  }
 });
 
 // ============ App icons ============
@@ -343,11 +361,23 @@ $("#upgradeSelectedBtn").addEventListener("click", async () => {
   beginBusy(); switchTab("logs");
   logLine(""); logLine(t("log.updatingSel", { n: ids.length }));
   if (!elevated) logLine(t("log.adminHint"));
-  for (const id of ids) {
-    logLine(`— ${id} —`);
-    try { await invoke("upgrade_package", { id }); } catch (err) { logLine("ERROR: " + err); }
+  batchUpdating = true;
+  let failures = 0;
+  try {
+    for (const id of ids) {
+      if (cancelling) break;
+      logLine(`— ${id} —`);
+      try {
+        const code = await invoke("upgrade_package", { id });
+        if (typeof code === "number" && code !== 0) failures++;
+      } catch (err) { failures++; logLine("ERROR: " + err); }
+    }
+  } finally {
+    batchUpdating = false;
+    endBusy();
+    if (!cancelling) toast(failures ? `${failures} package(s) failed` : t("toast.selectionDone"), failures ? "err" : "ok");
+    refresh();
   }
-  endBusy(); toast(t("toast.selectionDone"), "ok"); refresh();
 });
 
 // ============ Explore ============
